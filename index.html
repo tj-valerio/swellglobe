@@ -135,7 +135,7 @@
 
 <header class="glass">
   <h1>Swell<span>Globe</span></h1>
-  <p>Live waves at the world's famous surf breaks. Drag to spin, scroll to zoom, click a spot.</p>
+  <p>Live waves at the world's famous surf breaks. Drag to turn the globe, scroll to zoom, click a spot.</p>
   <div class="search">
     <input id="q" type="search" placeholder="Search spots or countries…" autocomplete="off" aria-label="Search surf spots">
     <ul id="results" role="listbox"></ul>
@@ -145,7 +145,6 @@
       <button type="button" data-u="ft" class="on">ft</button>
       <button type="button" data-u="m">m</button>
     </div>
-    <button type="button" class="btn" id="spinBtn">⏸ Pause spin</button>
   </div>
   <div class="status" id="status">Loading wave data…</div>
 </header>
@@ -464,38 +463,12 @@ map.on('load', () => {
   }
 
   loadWaves();
-  requestAnimationFrame(spin);
 });
 
 $('zonesToggle').addEventListener('change', e => {
   const v = e.target.checked ? 'visible' : 'none';
   ['zones-fill', 'zones-line', 'zones-label'].forEach(l => map.getLayer(l) && map.setLayoutProperty(l, 'visibility', v));
 });
-
-// ---------- Globe spin ----------
-// Spins while enabled, zoomed out, no spot open, and the user isn't dragging. Pause/resume with the button.
-let spinOn = true, dragging = false, lastT = null, lastInput = -Infinity;
-const box = map.getCanvasContainer();
-box.addEventListener('mousedown', () => dragging = true);
-box.addEventListener('touchstart', () => dragging = true, { passive: true });
-['wheel', 'mousedown', 'touchstart', 'keydown'].forEach(ev =>
-  box.addEventListener(ev, () => lastInput = performance.now(), { passive: true }));
-addEventListener('mouseup', () => dragging = false);
-addEventListener('touchend', () => dragging = false);
-function spin(t) {
-  const dt = lastT == null ? 0 : Math.min(t - lastT, 100);
-  lastT = t;
-  if (spinOn && !dragging && selected == null && t - lastInput > 1500 && !map.isMoving() && map.getZoom() < 4) {
-    const c = map.getCenter();
-    map.setCenter([c.lng + dt * 0.003, c.lat]); // ~3° per second
-  }
-  requestAnimationFrame(spin);
-}
-function setSpin(on) {
-  spinOn = on;
-  $('spinBtn').textContent = on ? '⏸ Pause spin' : '▶ Spin globe';
-}
-$('spinBtn').onclick = () => setSpin(!spinOn);
 
 // ---------- Wave data (one batched request for every spot) ----------
 let waveTimer;
