@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SwellGlobe — Live Wave Heights at the World's Famous Surf Spots</title>
+<meta name="description" content="Spin a satellite globe and see live wave heights and 7-day forecasts at famous surf breaks worldwide.">
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.css">
+<script src="https://unpkg.com/maplibre-gl@5.24.1/dist/maplibre-gl.js"></script>
+<style>
+  :root {
+    --panel: rgba(10, 18, 28, 0.86);
+    --line: rgba(255, 255, 255, 0.12);
+    --ink: #e8f0f7;
+    --muted: #93a4b5;
+    --accent: #38bdf8;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #000; color: var(--ink);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  #map { position: absolute; inset: 0; }
+  .glass { background: var(--panel); border: 1px solid var(--line); border-radius: 14px;
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+
+  header { position: absolute; top: 14px; left: 14px; padding: 12px 16px; z-index: 2; max-width: 300px; }
+  header h1 { margin: 0; font-size: 1.2rem; letter-spacing: 0.02em; }
+  header h1 span { color: var(--accent); }
+  header p { margin: 4px 0 0; font-size: 0.8rem; color: var(--muted); }
+  .status { margin-top: 8px; font-size: 0.75rem; color: var(--muted); }
+  .units { margin-top: 10px; display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .units button { background: transparent; color: var(--muted); border: 0; padding: 5px 12px; font: inherit; font-size: 0.8rem; cursor: pointer; }
+  .units button.on { background: var(--accent); color: #04121c; font-weight: 700; }
+
+  #top { position: absolute; top: 14px; right: 14px; width: 260px; padding: 12px 14px; z-index: 2; }
+  #top h2, #legend h2 { margin: 0 0 8px; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+  #top ol { margin: 0; padding: 0; list-style: none; }
+  #top li { display: flex; align-items: center; gap: 10px; padding: 6px 4px; border-radius: 8px; cursor: pointer; font-size: 0.88rem; }
+  #top li:hover { background: rgba(255,255,255,0.06); }
+  #top li .h { margin-left: auto; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .dot { width: 12px; height: 12px; border-radius: 50%; flex: none; border: 2px solid rgba(255,255,255,0.8); }
+
+  #legend { position: absolute; left: 14px; bottom: 30px; padding: 12px 14px; z-index: 2; font-size: 0.8rem; }
+  #legend div { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
+  .ring { width: 12px; height: 12px; border-radius: 50%; border: 2.5px solid #fbbf24; flex: none; }
+
+  #panel { position: absolute; top: 14px; right: 14px; bottom: 30px; width: 360px; z-index: 3;
+    padding: 18px; overflow-y: auto; display: none; }
+  #panel.open { display: block; }
+  #panel .close { position: absolute; top: 10px; right: 12px; background: none; border: 0; color: var(--muted);
+    font-size: 1.5rem; cursor: pointer; line-height: 1; }
+  #panel h3 { margin: 0 30px 2px 0; font-size: 1.35rem; }
+  #panel .region { color: var(--muted); font-size: 0.85rem; }
+  .badge { display: inline-block; margin-top: 8px; padding: 3px 8px; border-radius: 6px; font-size: 0.72rem; font-weight: 700;
+    background: rgba(251,191,36,0.15); color: #fbbf24; border: 1px solid rgba(251,191,36,0.4); }
+  .hero { margin: 16px 0 6px; display: flex; align-items: baseline; gap: 10px; }
+  .hero .big { font-size: 3rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .hero .lbl { color: var(--muted); font-size: 0.85rem; }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 12px 0 16px; }
+  .stats div { background: rgba(255,255,255,0.05); border-radius: 10px; padding: 10px; }
+  .stats b { display: block; font-size: 1.05rem; font-variant-numeric: tabular-nums; }
+  .stats span { font-size: 0.72rem; color: var(--muted); }
+  .arrow { display: inline-block; }
+  #panel h4 { margin: 18px 0 8px; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+  #panel p.desc { font-size: 0.9rem; line-height: 1.5; margin: 0; }
+  #chart svg { width: 100%; height: auto; display: block; }
+  .nodata { color: var(--muted); font-size: 0.9rem; margin-top: 16px; }
+
+  .maplibregl-ctrl-attrib { font-size: 10px; }
+  @media (max-width: 700px) {
+    #top { display: none; }
+    #legend { bottom: 24px; padding: 8px 10px; font-size: 0.72rem; }
+    header { right: 14px; max-width: none; }
+    #panel { top: auto; left: 8px; right: 8px; bottom: 8px; width: auto; max-height: 60%; }
+  }
+</style>
+</head>
+<body>
+<div id="map"></div>
+
+<header class="glass">
+  <h1>Swell<span>Globe</span></h1>
+  <p>Live wave heights at the world's famous surf breaks. Drag to spin, scroll to zoom, click a spot.</p>
+  <div class="units" role="group" aria-label="Units">
+    <button type="button" data-u="ft" class="on">ft</button>
+    <button type="button" data-u="m">m</button>
+  </div>
+  <div class="status" id="status">Loading wave data…</div>
+</header>
+
+<section id="top" class="glass" aria-label="Biggest waves right now">
+  <h2>Biggest right now</h2>
+  <ol id="topList"></ol>
+</section>
+
+<section id="legend" class="glass" aria-label="Legend">
+  <h2>Wave height</h2>
+  <div><span class="dot" style="background:#4ade80"></span>Under 3 ft (1 m)</div>
+  <div><span class="dot" style="background:#facc15"></span>3–6 ft (1–2 m)</div>
+  <div><span class="dot" style="background:#fb923c"></span>6–10 ft (2–3 m)</div>
+  <div><span class="dot" style="background:#ef4444"></span>10–16 ft (3–5 m)</div>
+  <div><span class="dot" style="background:#a855f7"></span>16 ft+ (5 m+)</div>
+  <div><span class="ring"></span>Big-wave / historic spot</div>
+</section>
+
+<aside id="panel" class="glass" aria-live="polite">
+  <button class="close" id="close" aria-label="Close">×</button>
+  <div id="panelBody"></div>
+</aside>
+
+<script>
+// ---------- Surf spots (coordinates are just offshore so wave data exists) ----------
+const SPOTS = [
+  ["Pipeline", "North Shore, Oahu, Hawaii", 21.665, -158.053, "The world's most famous wave: a shallow, hollow left over sharp reef. Home of the Pipe Masters.", true, "Site of the Pipe Masters, surfing's most prestigious contest, since 1971."],
+  ["Waimea Bay", "North Shore, Oahu, Hawaii", 21.645, -158.07, "Birthplace of modern big-wave surfing. Only breaks on the largest North Pacific swells.", true, "Hosts 'The Eddie' (Eddie Aikau Invitational), which runs only when waves hit 40 ft faces."],
+  ["Waikiki", "Honolulu, Oahu, Hawaii", 21.265, -157.835, "Gentle, rolling waves where Duke Kahanamoku popularized surfing to the world.", false],
+  ["Jaws (Peʻahi)", "Maui, Hawaii", 20.945, -156.297, "Giant outer-reef wave where tow-in surfing was pioneered in the 1990s.", true, "Waves regularly exceed 50 ft faces on big winter swells."],
+  ["Honolua Bay", "Maui, Hawaii", 21.02, -156.64, "A long, perfect right point break in a marine preserve.", false],
+  ["Mavericks", "Half Moon Bay, California", 37.492, -122.502, "Cold, sharky, deadly big-wave reef half a mile offshore.", true, "Famous big-wave contest venue; claimed the life of Mark Foo in 1994."],
+  ["Steamer Lane", "Santa Cruz, California", 36.951, -122.026, "Classic Santa Cruz right point under the lighthouse.", false],
+  ["Ghost Tree", "Pebble Beach, California", 36.57, -121.97, "Big-wave spot next to rocks and cypress trees.", true, "A rarely surfed big-wave break that only works on huge swells."],
+  ["Rincon", "Santa Barbara, California", 34.373, -119.478, "'Queen of the Coast': long winter right point.", false],
+  ["Malibu (Surfrider)", "Malibu, California", 34.031, -118.678, "The iconic longboard right point that launched California surf culture.", false],
+  ["Huntington Beach", "California, USA", 33.655, -118.005, "'Surf City USA', home of the US Open of Surfing.", false],
+  ["Trestles", "San Clemente, California", 33.382, -117.59, "High-performance cobblestone point; hosts the WSL Finals.", false],
+  ["Cortes Bank", "100 mi off San Diego, California", 32.45, -119.12, "An underwater mountain in the open ocean that can produce some of the largest rideable waves on Earth.", true, "Mike Parsons rode a ~77 ft wave here in January 2008."],
+  ["Todos Santos (Killers)", "Ensenada, Mexico", 31.81, -116.81, "Island big-wave spot off Baja California.", true, "One of the most consistent big-wave breaks on the Pacific coast."],
+  ["Puerto Escondido", "Oaxaca, Mexico", 15.855, -97.065, "The 'Mexican Pipeline': thick, powerful beach break barrels.", true, "Known for some of the heaviest beach-break waves in the world."],
+  ["Punta Roca", "La Libertad, El Salvador", 13.49, -89.39, "Long, fast right point over rocks.", false],
+  ["Popoyo", "Nicaragua", 11.45, -86.12, "Consistent reef break with year-round offshore winds.", false],
+  ["Pavones", "Costa Rica", 8.385, -83.15, "One of the longest left-hand waves in the world.", false],
+  ["Montañita", "Ecuador", -1.83, -80.76, "Fun right point and backpacker surf town.", false],
+  ["Chicama", "La Libertad, Peru", -7.70, -79.45, "Often called the longest left in the world, with rides of over 2 km.", false],
+  ["Punta de Lobos", "Pichilemu, Chile", -34.43, -72.05, "Cold, powerful left point with big-wave events.", true, "Hosts big-wave events on huge South Pacific swells."],
+  ["Saquarema", "Rio de Janeiro, Brazil", -22.94, -42.48, "The 'Maracanã of surfing', a regular WSL tour stop.", false],
+  ["Joaquina", "Florianópolis, Brazil", -27.63, -48.44, "Brazil's classic beach break and contest site.", false],
+  ["Rincón", "Puerto Rico", 18.36, -67.27, "Caribbean winter surf hub; hosted the 1968 world championships.", false],
+  ["Soup Bowl", "Bathsheba, Barbados", 13.22, -59.51, "Kelly Slater called it one of his favorite waves.", false],
+  ["Sebastian Inlet", "Florida, USA", 27.86, -80.44, "Florida's best-known wave, peaking off the jetty.", false],
+  ["Cape Hatteras", "Outer Banks, North Carolina", 35.22, -75.52, "East Coast powerhouse catching hurricane swells.", false],
+  ["Tofino", "Vancouver Island, Canada", 49.09, -125.90, "Canada's surf capital: cold water and rainforest beaches.", false],
+  ["Nazaré", "Portugal", 39.605, -9.09, "An underwater canyon focuses Atlantic swell into the biggest waves ever surfed.", true, "World record: Sebastian Steudtner rode an 86 ft (26.2 m) wave here in October 2020."],
+  ["Supertubos", "Peniche, Portugal", 39.345, -9.37, "Hollow, powerful beach break; WSL Championship Tour stop.", false],
+  ["Coxos", "Ericeira, Portugal", 38.99, -9.43, "Heavy right point in Europe's first World Surfing Reserve.", false],
+  ["Mundaka", "Basque Country, Spain", 43.41, -2.70, "One of Europe's best lefts, breaking at a river mouth.", false],
+  ["Belharra", "Saint-Jean-de-Luz, France", 43.40, -1.70, "Offshore reef that only breaks on giant swells.", true, "One of Europe's biggest waves, active only a few days a year."],
+  ["Hossegor", "Landes, France", 43.67, -1.45, "Europe's beach-break capital with powerful barrels.", false],
+  ["Fistral", "Newquay, Cornwall, UK", 50.42, -5.11, "The heart of British surfing.", false],
+  ["Mullaghmore Head", "Sligo, Ireland", 54.48, -8.47, "Cold-water slab that becomes a big-wave arena in winter storms.", true, "One of Europe's heaviest big-wave spots."],
+  ["Thurso East", "Caithness, Scotland", 58.60, -3.51, "Cold, perfect right reef on Scotland's north coast.", false],
+  ["Unstad", "Lofoten, Norway", 68.27, 13.56, "Arctic surfing under the northern lights.", false],
+  ["Anchor Point", "Taghazout, Morocco", 30.55, -9.74, "Long right point break, Morocco's most famous wave.", false],
+  ["Safi", "Morocco", 32.32, -9.27, "Fast, barreling right often called one of the best in Africa.", false],
+  ["Ouakam", "Dakar, Senegal", 14.68, -17.48, "Reef breaks at Africa's westernmost point.", false],
+  ["Skeleton Bay", "Namibia", -22.70, 14.45, "A desert left that can barrel for over a kilometer.", false],
+  ["Dungeons", "Hout Bay, South Africa", -34.08, 18.33, "South Africa's premier big-wave spot.", true, "Hosts big-wave events in cold, sharky water."],
+  ["Jeffreys Bay", "Eastern Cape, South Africa", -34.03, 24.94, "A world-class right point and longtime Championship Tour stop.", false],
+  ["Durban", "KwaZulu-Natal, South Africa", -29.86, 31.05, "Warm-water city beach breaks.", false],
+  ["Tofinho", "Mozambique", -23.86, 35.55, "Warm Indian Ocean point break.", false],
+  ["Pasta Point", "North Malé Atoll, Maldives", 4.27, 73.56, "Perfect left reef in turquoise water.", false],
+  ["Arugam Bay", "Sri Lanka", 6.84, 81.85, "Long right point; Sri Lanka's surf hub.", false],
+  ["Lagundri Bay", "Nias, Indonesia", 0.57, 97.75, "Legendary right-hand barrel.", false],
+  ["Macaronis", "Mentawai Islands, Indonesia", -2.95, 99.98, "Mechanical left often called the most fun wave in the world.", false],
+  ["G-Land", "Java, Indonesia", -8.73, 114.36, "Long left barrel deep in the jungle.", false],
+  ["Uluwatu", "Bali, Indonesia", -8.815, 115.08, "Bali's iconic left below the cliff-top temple.", false],
+  ["Desert Point", "Lombok, Indonesia", -8.75, 115.82, "Among the longest barrels on Earth.", false],
+  ["Cloud 9", "Siargao, Philippines", 9.81, 126.17, "Thick right reef barrel and the Philippines' best-known wave.", false],
+  ["Tsurigasaki", "Chiba, Japan", 35.36, 140.42, "Beach break that hosted surfing's Olympic debut in 2021.", false],
+  ["Margaret River", "Western Australia", -33.97, 114.97, "Powerful reef break and WSL tour stop.", false],
+  ["Bells Beach", "Victoria, Australia", -38.375, 144.29, "Home of the world's longest-running pro contest (since 1962).", false],
+  ["Shipstern Bluff", "Tasmania, Australia", -43.21, 147.73, "Freakish, stepping slab beneath sheer cliffs.", true, "One of the most dangerous big waves in the world."],
+  ["Bondi Beach", "Sydney, Australia", -33.89, 151.285, "Australia's most famous beach.", false],
+  ["Snapper Rocks", "Gold Coast, Australia", -28.16, 153.56, "Start of the Superbank, a sand-bottom point running over 1 km.", false],
+  ["Raglan", "New Zealand", -37.80, 174.83, "Long left points on the North Island's west coast.", false],
+  ["Cloudbreak", "Tavarua, Fiji", -17.89, 177.19, "Powerful left over a reef in the open ocean.", true, "Hosted an epic 2012 contest day in waves over 20 ft."],
+  ["Teahupoʻo", "Tahiti, French Polynesia", -17.87, -149.27, "Arguably the heaviest wave on Earth: thick lips over shallow reef.", true, "Olympic surfing venue for Paris 2024."],
+].map(([name, region, lat, lng, desc, big, note], id) => ({ id, name, region, lat, lng, desc, big, note }));
+
+// ---------- Helpers ----------
+let units = 'ft';
+const fmt = m => m == null ? '–' : units === 'ft' ? `${(m * 3.281).toFixed(1)} ft` : `${m.toFixed(1)} m`;
+const color = m => m == null ? '#94a3b8' : m < 1 ? '#4ade80' : m < 2 ? '#facc15' : m < 3 ? '#fb923c' : m < 5 ? '#ef4444' : '#a855f7';
+const compass = d => d == null ? '' : ['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'][Math.round(d / 22.5) % 16];
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+let wave = {}; // id -> {current, hourly}
+let selected = null;
+
+// ---------- Map ----------
+const map = new maplibregl.Map({
+  container: 'map',
+  style: {
+    version: 8,
+    projection: { type: 'globe' },
+    glyphs: 'https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf',
+    sources: {
+      sat: {
+        type: 'raster',
+        tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
+        tileSize: 256, maxzoom: 19,
+        attribution: 'Imagery © Esri, Maxar, Earthstar Geographics · Waves: Open-Meteo'
+      }
+    },
+    layers: [{ id: 'sat', type: 'raster', source: 'sat' }],
+    sky: {
+      'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 0, 1, 5, 1, 7, 0]
+    }
+  },
+  center: [-140, 20],
+  zoom: 1.6,
+  maxPitch: 70
+});
+map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), 'bottom-right');
+
+function geojson() {
+  return {
+    type: 'FeatureCollection',
+    features: SPOTS.map(s => {
+      const h = wave[s.id]?.current?.wave_height ?? null;
+      return {
+        type: 'Feature', id: s.id,
+        geometry: { type: 'Point', coordinates: [s.lng, s.lat] },
+        properties: { id: s.id, name: s.name, big: s.big, h: h ?? -1, color: color(h), label: `${s.name}  ${fmt(h)}` }
+      };
+    })
+  };
+}
+
+map.on('load', () => {
+  map.addSource('spots', { type: 'geojson', data: geojson() });
+  // gold ring for big-wave / historic spots
+  map.addLayer({
+    id: 'ring', type: 'circle', source: 'spots', filter: ['==', ['get', 'big'], true],
+    paint: {
+      'circle-radius': ['+', 5, ['*', ['max', ['get', 'h'], 0.5], 2.2], 5],
+      'circle-color': 'rgba(0,0,0,0)', 'circle-stroke-color': '#fbbf24', 'circle-stroke-width': 2.5,
+      'circle-pitch-alignment': 'map'
+    }
+  });
+  map.addLayer({
+    id: 'spots', type: 'circle', source: 'spots',
+    paint: {
+      'circle-radius': ['min', 18, ['+', 5, ['*', ['max', ['get', 'h'], 0.5], 2.2]]],
+      'circle-color': ['get', 'color'],
+      'circle-stroke-color': ['case', ['boolean', ['feature-state', 'sel'], false], '#ffffff', 'rgba(255,255,255,0.85)'],
+      'circle-stroke-width': ['case', ['boolean', ['feature-state', 'sel'], false], 4, 1.5],
+      'circle-pitch-alignment': 'map'
+    }
+  });
+  map.addLayer({
+    id: 'labels', type: 'symbol', source: 'spots', minzoom: 3,
+    layout: {
+      'text-field': ['get', 'label'], 'text-font': ['Open Sans Semibold'], 'text-size': 12,
+      'text-offset': [0, 1.6], 'text-anchor': 'top', 'text-optional': true
+    },
+    paint: { 'text-color': '#fff', 'text-halo-color': 'rgba(0,0,0,0.85)', 'text-halo-width': 1.5 }
+  });
+
+  map.on('click', 'spots', e => openSpot(e.features[0].properties.id, true));
+  map.on('mouseenter', 'spots', () => map.getCanvas().style.cursor = 'pointer');
+  map.on('mouseleave', 'spots', () => map.getCanvas().style.cursor = '');
+
+  loadWaves();
+  spin();
+});
+
+// ---------- Slow auto-rotate until the user touches the globe ----------
+let spinning = true;
+['mousedown', 'touchstart', 'wheel'].forEach(ev => map.getCanvasContainer().addEventListener(ev, () => spinning = false, { passive: true }));
+function spin() {
+  if (!spinning) return;
+  const c = map.getCenter();
+  map.setCenter([c.lng + 0.04, c.lat]);
+  requestAnimationFrame(spin);
+}
+
+// ---------- Wave data (one batched request for every spot) ----------
+async function loadWaves() {
+  const lat = SPOTS.map(s => s.lat).join(','), lng = SPOTS.map(s => s.lng).join(',');
+  const url = `https://marine-api.open-meteo.com/v1/marine?latitude=${lat}&longitude=${lng}` +
+    `&current=wave_height,wave_direction,wave_period,swell_wave_height&hourly=wave_height&forecast_days=7&timezone=auto`;
+  try {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(res.status);
+    const data = await res.json();
+    (Array.isArray(data) ? data : [data]).forEach((d, i) => wave[i] = d);
+    map.getSource('spots').setData(geojson());
+    renderTop();
+    const n = Object.values(wave).filter(w => w.current?.wave_height != null).length;
+    document.getElementById('status').textContent = `${n} spots · updated ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
+    if (selected != null) openSpot(selected, false);
+  } catch (err) {
+    document.getElementById('status').textContent = 'Could not load wave data. Try refreshing in a minute.';
+  }
+}
+
+function renderTop() {
+  const top = SPOTS.filter(s => wave[s.id]?.current?.wave_height != null)
+    .sort((a, b) => wave[b.id].current.wave_height - wave[a.id].current.wave_height).slice(0, 6);
+  document.getElementById('topList').innerHTML = top.map(s => {
+    const h = wave[s.id].current.wave_height;
+    return `<li data-id="${s.id}"><span class="dot" style="background:${color(h)}"></span>${esc(s.name)}<span class="h">${fmt(h)}</span></li>`;
+  }).join('');
+}
+document.getElementById('topList').addEventListener('click', e => {
+  const li = e.target.closest('li');
+  if (li) openSpot(+li.dataset.id, true);
+});
+
+// ---------- Detail panel ----------
+function chart(w) {
+  const t = w?.hourly?.time, v = w?.hourly?.wave_height;
+  if (!t || !v || v.every(x => x == null)) return '<div class="nodata">No forecast available.</div>';
+  const W = 320, H = 140, P = { l: 30, r: 8, t: 10, b: 22 };
+  const conv = x => x == null ? null : units === 'ft' ? x * 3.281 : x;
+  const vals = v.map(conv);
+  const max = Math.max(1, ...vals.filter(x => x != null)) * 1.15;
+  const X = i => P.l + i / (vals.length - 1) * (W - P.l - P.r);
+  const Y = y => H - P.b - y / max * (H - P.t - P.b);
+  let d = '', area = '';
+  vals.forEach((y, i) => { if (y == null) return; d += `${d ? 'L' : 'M'}${X(i).toFixed(1)},${Y(y).toFixed(1)}`; });
+  const firstI = vals.findIndex(x => x != null), lastI = vals.length - 1 - [...vals].reverse().findIndex(x => x != null);
+  area = `${d}L${X(lastI)},${H - P.b}L${X(firstI)},${H - P.b}Z`;
+  let grid = '';
+  const step = max > 12 ? 5 : max > 6 ? 2 : 1;
+  for (let g = 0; g <= max; g += step) grid += `<line x1="${P.l}" x2="${W - P.r}" y1="${Y(g)}" y2="${Y(g)}" stroke="rgba(255,255,255,0.08)"/><text x="${P.l - 5}" y="${Y(g) + 3}" fill="#93a4b5" font-size="9" text-anchor="end">${g}</text>`;
+  let days = '';
+  t.forEach((ts, i) => {
+    if (ts.endsWith('T00:00')) {
+      const lbl = new Date(ts + ':00').toLocaleDateString([], { weekday: 'short' });
+      days += `<line x1="${X(i)}" x2="${X(i)}" y1="${P.t}" y2="${H - P.b}" stroke="rgba(255,255,255,0.06)"/><text x="${X(i) + 22}" y="${H - 7}" fill="#93a4b5" font-size="9" text-anchor="middle">${lbl}</text>`;
+    }
+  });
+  const nowIdx = w.current?.time ? t.findIndex(ts => ts >= w.current.time.slice(0, 13) + ':00') : -1;
+  const now = nowIdx >= 0 ? `<line x1="${X(nowIdx)}" x2="${X(nowIdx)}" y1="${P.t}" y2="${H - P.b}" stroke="#38bdf8" stroke-dasharray="3 3"/>` : '';
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="7-day wave height forecast">
+    <defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#38bdf8" stop-opacity="0.45"/><stop offset="1" stop-color="#38bdf8" stop-opacity="0"/></linearGradient></defs>
+    ${grid}${days}<path d="${area}" fill="url(#g)"/><path d="${d}" fill="none" stroke="#38bdf8" stroke-width="2"/>${now}
+    <text x="${P.l}" y="${P.t - 1}" fill="#93a4b5" font-size="9">${units}</text></svg>`;
+}
+
+function openSpot(id, fly) {
+  spinning = false;
+  if (selected != null) map.setFeatureState({ source: 'spots', id: selected }, { sel: false });
+  selected = id;
+  map.setFeatureState({ source: 'spots', id }, { sel: true });
+  const s = SPOTS[id], w = wave[id], c = w?.current || {};
+  const h = c.wave_height ?? null;
+  const vals = (w?.hourly?.wave_height || []).filter(x => x != null);
+  const peak = vals.length ? Math.max(...vals) : null;
+  document.getElementById('panelBody').innerHTML = `
+    <h3>${esc(s.name)}</h3>
+    <div class="region">${esc(s.region)}</div>
+    ${s.big ? '<span class="badge">★ Big-wave / historic spot</span>' : ''}
+    ${h == null ? `<div class="nodata">${w ? 'No wave data for this location right now.' : 'Wave data still loading…'}</div>` : `
+    <div class="hero"><span class="big" style="color:${color(h)}">${fmt(h)}</span><span class="lbl">wave height now</span></div>
+    <div class="stats">
+      <div><b>${c.wave_period != null ? c.wave_period.toFixed(0) + ' s' : '–'}</b><span>Period</span></div>
+      <div><b>${c.wave_direction != null ? `<span class="arrow" style="transform:rotate(${c.wave_direction + 180}deg)">↑</span> ${compass(c.wave_direction)}` : '–'}</b><span>From</span></div>
+      <div><b>${fmt(c.swell_wave_height ?? null)}</b><span>Swell</span></div>
+    </div>`}
+    <h4>7-day forecast${peak != null ? ` · peak ${fmt(peak)}` : ''}</h4>
+    <div id="chart">${chart(w)}</div>
+    <h4>About</h4>
+    <p class="desc">${esc(s.desc)}</p>
+    ${s.note ? `<h4>History</h4><p class="desc">${esc(s.note)}</p>` : ''}
+  `;
+  document.getElementById('panel').classList.add('open');
+  document.getElementById('top').style.display = 'none';
+  if (fly) {
+    const mobile = innerWidth <= 700;
+    map.flyTo({ center: [s.lng, s.lat], zoom: 11.5, pitch: 45, speed: 1.4, curve: 1.6, essential: true,
+      padding: mobile ? { bottom: innerHeight * 0.5, top: 0, left: 0, right: 0 } : { right: 380, top: 0, bottom: 0, left: 0 } });
+  }
+}
+
+document.getElementById('close').onclick = () => {
+  document.getElementById('panel').classList.remove('open');
+  document.getElementById('top').style.display = '';
+  if (selected != null) map.setFeatureState({ source: 'spots', id: selected }, { sel: false });
+  selected = null;
+  map.flyTo({ zoom: Math.min(map.getZoom(), 2.2), pitch: 0, speed: 1.2, padding: { top: 0, bottom: 0, left: 0, right: 0 } });
+};
+
+document.querySelectorAll('.units button').forEach(b => b.onclick = () => {
+  units = b.dataset.u;
+  document.querySelectorAll('.units button').forEach(x => x.classList.toggle('on', x === b));
+  if (map.getSource('spots')) map.getSource('spots').setData(geojson());
+  renderTop();
+  if (selected != null) openSpot(selected, false);
+});
+
+// refresh data every 30 minutes
+setInterval(loadWaves, 30 * 60 * 1000);
+</script>
+</body>
+</html>
