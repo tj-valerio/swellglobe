@@ -389,10 +389,22 @@ const map = new maplibregl.Map({
         type: 'raster',
         tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
         tileSize: 256, maxzoom: 19,
-        attribution: 'Imagery © Esri, Maxar, Earthstar Geographics · Waves: Open-Meteo · Articles: Wikipedia'
+        attribution: 'Imagery & labels © Esri, Maxar, Earthstar Geographics, GEBCO · Waves: Open-Meteo · Articles: Wikipedia'
+      },
+      placesRef: {
+        type: 'raster', tileSize: 256, maxzoom: 19,
+        tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}']
+      },
+      oceanRef: {
+        type: 'raster', tileSize: 256, maxzoom: 13,
+        tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/Ocean/World_Ocean_Reference/MapServer/tile/{z}/{y}/{x}']
       }
     },
-    layers: [{ id: 'sat', type: 'raster', source: 'sat' }],
+    layers: [
+      { id: 'sat', type: 'raster', source: 'sat' },
+      { id: 'ocean-names', type: 'raster', source: 'oceanRef' },
+      { id: 'place-names', type: 'raster', source: 'placesRef' }
+    ],
     sky: { 'atmosphere-blend': ['interpolate', ['linear'], ['zoom'], 0, 1, 5, 1, 7, 0] }
   },
   center: [-140, 20],
@@ -431,18 +443,18 @@ map.on('load', () => {
   map.addLayer({
     id: 'ring', type: 'circle', source: 'spots', filter: ['==', ['get', 'big'], true],
     paint: {
-      'circle-radius': ['+', ['min', 18, ['+', 5, ['*', ['max', ['get', 'h'], 0.5], 2.2]]], 5],
-      'circle-color': 'rgba(0,0,0,0)', 'circle-stroke-color': '#fbbf24', 'circle-stroke-width': 2.5,
+      'circle-radius': ['interpolate', ['linear'], ['zoom'], 1, ['+', ['*', ['min', 18, ['+', 5, ['*', ['max', ['get', 'h'], 0.5], 2.2]]], 0.4], 2.5], 4, ['+', ['*', ['min', 18, ['+', 5, ['*', ['max', ['get', 'h'], 0.5], 2.2]]], 0.7], 4], 8, ['+', ['min', 18, ['+', 5, ['*', ['max', ['get', 'h'], 0.5], 2.2]]], 5]],
+      'circle-color': 'rgba(0,0,0,0)', 'circle-stroke-color': '#fbbf24', 'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 1, 1.5, 6, 2.5],
       'circle-pitch-alignment': 'map'
     }
   });
   map.addLayer({
     id: 'spots', type: 'circle', source: 'spots',
     paint: {
-      'circle-radius': ['min', 18, ['+', 5, ['*', ['max', ['get', 'h'], 0.5], 2.2]]],
+      'circle-radius': ['interpolate', ['linear'], ['zoom'], 1, ['*', ['min', 18, ['+', 5, ['*', ['max', ['get', 'h'], 0.5], 2.2]]], 0.4], 4, ['*', ['min', 18, ['+', 5, ['*', ['max', ['get', 'h'], 0.5], 2.2]]], 0.7], 8, ['min', 18, ['+', 5, ['*', ['max', ['get', 'h'], 0.5], 2.2]]]],
       'circle-color': ['get', 'color'],
       'circle-stroke-color': '#ffffff',
-      'circle-stroke-width': ['case', ['boolean', ['feature-state', 'sel'], false], 4, 1.5],
+      'circle-stroke-width': ['interpolate', ['linear'], ['zoom'], 1, ['case', ['boolean', ['feature-state', 'sel'], false], 3, 1], 6, ['case', ['boolean', ['feature-state', 'sel'], false], 4, 1.5]],
       'circle-pitch-alignment': 'map'
     }
   });
