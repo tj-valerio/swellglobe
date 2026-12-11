@@ -58,7 +58,22 @@
   #results li:hover, #results li.hi { background: rgba(56,189,248,0.15); }
 
   /* Right list */
-  #top { padding: 10px 14px; }
+  #side { max-height: calc(100% - 44px); }
+  #menu { display: flex; flex-direction: column; gap: 10px; overflow-y: auto; min-height: 0; }
+  #menu[hidden] { display: none; }
+  .box > summary, .sec > summary { list-style: none; cursor: pointer; display: flex; align-items: center; justify-content: space-between;
+    font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); user-select: none; }
+  .box > summary::-webkit-details-marker, .sec > summary::-webkit-details-marker { display: none; }
+  .box > summary::after, .sec > summary::after { content: "▾"; font-size: 0.9rem; transition: transform 0.15s; }
+  .box:not([open]) > summary::after, .sec:not([open]) > summary::after { transform: rotate(-90deg); }
+  .box > summary:hover, .sec > summary:hover { color: var(--ink); }
+  .box > summary { padding: 10px 14px; }
+  .box > .body { padding: 0 14px 12px; }
+  .sec { border-top: 1px solid var(--line); margin-top: 14px; }
+  .sec > summary { padding: 12px 0 4px; }
+  .sec > .body { padding-top: 6px; }
+  .chartmodes { margin-bottom: 8px; }
+  .chartmodes button { padding: 3px 10px; font-size: 0.75rem; }
   .tabs { display: flex; gap: 4px; margin-bottom: 8px; }
   .tabs button { flex: 1; background: transparent; border: 0; border-bottom: 2px solid transparent; color: var(--muted);
     padding: 4px 0 6px; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.06em; cursor: pointer; }
@@ -72,8 +87,7 @@
   .dot { width: 12px; height: 12px; border-radius: 50%; flex: none; border: 2px solid rgba(255,255,255,0.8); }
 
   /* Legend */
-  #legend { position: absolute; left: 14px; bottom: 30px; padding: 12px 14px; z-index: 2; font-size: 0.8rem; }
-  #legend h2 { margin: 0 0 8px; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+  #legend { font-size: 0.8rem; }
   #legend .keys { display: grid; grid-template-columns: auto auto; gap: 4px 14px; }
   #legend .keys div { display: flex; align-items: center; gap: 8px; }
   #legend label { display: flex; align-items: center; gap: 8px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); cursor: pointer; }
@@ -132,8 +146,7 @@
   @media (max-width: 700px) {
     #side { right: 8px; left: 8px; top: 8px; width: auto; }
     header p { display: none; }
-    #top { display: none; }
-    #legend { display: none; }
+    #side { max-height: 55%; }
     #panel { top: auto; left: 8px; right: 8px; bottom: 8px; width: auto; max-height: 62%; }
   }
 </style>
@@ -154,31 +167,38 @@
       <button type="button" data-u="ft" class="on">ft</button>
       <button type="button" data-u="m">m</button>
     </div>
+    <button type="button" class="btn" id="menuBtn" aria-expanded="true" aria-controls="menu">☰ Features ▾</button>
   </div>
   <div class="status" id="status">Loading wave data…</div>
 </header>
 
-<section id="top" class="glass" aria-label="Spot lists">
-  <div class="tabs">
-    <button type="button" data-tab="big" class="on">Biggest now</button>
-    <button type="button" data-tab="fav">★ Favorites</button>
+<div id="menu">
+<details id="top" class="glass box" open>
+  <summary>Spots</summary>
+  <div class="body">
+    <div class="tabs">
+      <button type="button" data-tab="big" class="on">Biggest now</button>
+      <button type="button" data-tab="fav">★ Favorites</button>
+    </div>
+    <ol id="list"></ol>
   </div>
-  <ol id="list"></ol>
-</section>
+</details>
+<details id="legend" class="glass box" open>
+  <summary>Map key</summary>
+  <div class="body">
+    <div class="keys">
+      <div><span class="dot" style="background:#4ade80"></span>Under 3 ft (1 m)</div>
+      <div><span class="dot" style="background:#facc15"></span>3–6 ft (1–2 m)</div>
+      <div><span class="dot" style="background:#fb923c"></span>6–10 ft (2–3 m)</div>
+      <div><span class="dot" style="background:#ef4444"></span>10–16 ft (3–5 m)</div>
+      <div><span class="dot" style="background:#a855f7"></span>16 ft+ (5 m+)</div>
+      <div><span class="ring"></span>Big-wave spot</div>
+    </div>
+    <label><input type="checkbox" id="zonesToggle" checked><span class="zone"></span>Historic big-wave zones</label>
+  </div>
+</details>
 </div>
-
-<section id="legend" class="glass" aria-label="Legend">
-  <h2>Wave height</h2>
-  <div class="keys">
-  <div><span class="dot" style="background:#4ade80"></span>Under 3 ft (1 m)</div>
-  <div><span class="dot" style="background:#facc15"></span>3–6 ft (1–2 m)</div>
-  <div><span class="dot" style="background:#fb923c"></span>6–10 ft (2–3 m)</div>
-  <div><span class="dot" style="background:#ef4444"></span>10–16 ft (3–5 m)</div>
-  <div><span class="dot" style="background:#a855f7"></span>16 ft+ (5 m+)</div>
-  <div><span class="ring"></span>Big-wave spot</div>
-  </div>
-  <label><input type="checkbox" id="zonesToggle" checked><span class="zone"></span>Historic big-wave zones</label>
-</section>
+</div>
 
 <aside id="panel" class="glass" aria-live="polite">
   <button class="close" id="close" aria-label="Close">×</button>
@@ -553,6 +573,15 @@ async function loadArticles(id) {
   if (selected === id) renderPanel();
 }
 
+// ---------- Features menu (open by default on desktop, closed on phones) ----------
+function setMenu(open) {
+  $('menu').hidden = !open;
+  $('menuBtn').setAttribute('aria-expanded', open);
+  $('menuBtn').textContent = open ? '☰ Features ▴' : '☰ Features ▾';
+}
+setMenu(innerWidth > 700);
+$('menuBtn').onclick = () => setMenu($('menu').hidden);
+
 // ---------- Lists (biggest now / favorites) ----------
 function renderList() {
   let items;
@@ -639,6 +668,10 @@ function chart(t, v, nowTime, labelEvery) {
 const peakOf = arr => { const v = (arr || []).filter(x => x != null); return v.length ? Math.max(...v) : null; };
 
 // ---------- Detail panel ----------
+// Each section folds open/closed; closed sections stay closed for the next spot you open.
+const secClosed = {};
+const sec = (key, title, body) =>
+  `<details class="sec" data-sec="${key}" ${secClosed[key] ? '' : 'open'}><summary>${title}</summary><div class="body">${body}</div></details>`;
 function renderPanel() {
   const id = selected, s = SPOTS[id], w = wave[id], c = w?.current || {};
   const brief = BRIEF[s.name];
@@ -677,23 +710,21 @@ function renderPanel() {
       <div><b>${c.wave_direction != null ? `<span class="arrow" style="transform:rotate(${c.wave_direction + 180}deg)">↑</span> ${compass(c.wave_direction)}` : '–'}</b><span>From</span></div>
       <div><b>${fmt(c.swell_wave_height ?? null)}</b><span>Swell</span></div>
     </div>`}
-    ${brief ? `<h4>The wave</h4>
-    <dl class="brief"><dt>Break</dt><dd>${esc(brief[0])}</dd><dt>Best season</dt><dd>${esc(brief[1])}</dd><dt>Level</dt><dd>${esc(brief[2])}</dd></dl>
-    <p class="desc" style="margin-top:8px">${esc(s.desc)}</p>` : `<p class="desc">${esc(s.desc)}</p>`}
-    ${s.note ? `<h4>History</h4><p class="desc">${esc(s.note)}</p>` : ''}
-    <h4><span>${chartMode === 'forecast' ? '7-day forecast' : 'Last 30 days'}${peakLbl}</span>
-      <span class="seg"><button type="button" data-m="forecast" class="${chartMode === 'forecast' ? 'on' : ''}">Forecast</button><button type="button" data-m="past" class="${chartMode === 'past' ? 'on' : ''}">Past 30d</button></span></h4>
-    <div id="chart">${chartHtml}</div>
-    <h4>Watch it ridden</h4>
-    <a class="yt" href="${yt}" target="_blank" rel="noopener"><span class="play"></span>Surfing ${esc(s.name)} on YouTube ↗</a>
-    <h4>Related articles</h4>
-    ${artHtml}
+    ${sec('wave', 'The wave', `${brief ? `<dl class="brief"><dt>Break</dt><dd>${esc(brief[0])}</dd><dt>Best season</dt><dd>${esc(brief[1])}</dd><dt>Level</dt><dd>${esc(brief[2])}</dd></dl>
+      <p class="desc" style="margin-top:8px">${esc(s.desc)}</p>` : `<p class="desc">${esc(s.desc)}</p>`}`)}
+    ${s.note ? sec('history', 'History', `<p class="desc">${esc(s.note)}</p>`) : ''}
+    ${sec('chart', `${chartMode === 'forecast' ? '7-day forecast' : 'Last 30 days'}${peakLbl}`,
+      `<div class="seg chartmodes"><button type="button" data-m="forecast" class="${chartMode === 'forecast' ? 'on' : ''}">Forecast</button><button type="button" data-m="past" class="${chartMode === 'past' ? 'on' : ''}">Past 30 days</button></div>
+      <div id="chart">${chartHtml}</div>`)}
+    ${sec('video', 'Watch it ridden', `<a class="yt" href="${yt}" target="_blank" rel="noopener"><span class="play"></span>Surfing ${esc(s.name)} on YouTube ↗</a>`)}
+    ${sec('articles', 'Related articles', artHtml)}
   `;
   $('favBtn').onclick = () => {
     favs.has(s.name) ? favs.delete(s.name) : favs.add(s.name);
     saveFavs(); renderPanel(); renderList();
   };
-  $('panelBody').querySelectorAll('h4 .seg button').forEach(b => b.onclick = () => {
+  $('panelBody').querySelectorAll('details.sec').forEach(d => d.addEventListener('toggle', () => secClosed[d.dataset.sec] = !d.open));
+  $('panelBody').querySelectorAll('.chartmodes button').forEach(b => b.onclick = () => {
     chartMode = b.dataset.m;
     if (chartMode === 'past') loadPast(id);
     renderPanel();
@@ -708,6 +739,7 @@ function openSpot(id, fly) {
   loadArticles(id);
   renderPanel();
   $('panel').classList.add('open');
+  if (innerWidth <= 700) setMenu(false);
   $('panel').scrollTop = 0;
   if (fly) {
     const s = SPOTS[id], mobile = innerWidth <= 700;
